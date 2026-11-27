@@ -1,8 +1,8 @@
 {
   "name": "bot-cloud",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Private single-owner bot hosting control plane",
+  "description": "Private single-owner bot hosting control plane with isolated worker adapter",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

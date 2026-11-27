@@ -144,8 +144,12 @@ async function openLogs(p){$("logsTitle").textContent="Logs · "+p.name;$("logsO
 function renderActivity(target,items){target.innerHTML="";if(!items.length){target.append(make("div","empty","No deployment activity yet. Deploy a project to see events here."));return}for(const d of items.slice(0,12)){const row=make("article","panel activity"),mark=make("div","activity-mark","↗"),main=make("div","activity-main");main.append(make("strong","",d.projectName+" · "+prettyStatus(d.status)),make("span","",d.message||"Deployment update"));row.append(mark,main,make("span","activity-time",fmtDate(d.updatedAt||d.createdAt)));target.append(row)}}
 async function loadAll(){
  try{
-  const [statusData,projectData]=await Promise.all([api("/api/status"),api("/api/projects")]);
-  platformStatus=statusData;projects=projectData.projects||[];
+  const [statusData,projectData,activityData]=await Promise.all([api("/api/status"),api("/api/projects"),api("/api/deployments")]);
+  platformStatus=statusData;projects=projectData.projects||[];activity=activityData.deployments||[];
+  if(statusData.deploymentsEnabled){await Promise.all(projects.filter(p=>p.latestDeploymentId).map(async p=>{try{await api("/api/deployments/"+encodeURIComponent(p.latestDeploymentId))}catch{}}));
+    const refreshed=await api("/api/deployments");activity=refreshed.deployments||[];
+    const refreshedProjects=await api("/api/projects");projects=refreshedProjects.projects||[];
+  }
   const workerReady=statusData.workerPool==="configured";
   $("onlineLabel").textContent="Control plane online";
   const notice=$("workerNotice");
@@ -153,15 +157,13 @@ async function loadAll(){
   else {notice.className="notice";notice.innerHTML="<div>⚠</div><div><strong>Worker connection required</strong>Connect a separate isolated worker to enable real deployments, restarts, stops and runtime logs. Code execution is never performed inside this dashboard server.</div>"}
   $("statProjects").textContent=projects.length;
   $("statRunning").textContent=projects.filter(p=>p.deploymentStatus==="running"||p.deploymentStatus==="success").length;
-  const all=projects.flatMap(p=>(p.latestDeploymentId?[{id:p.latestDeploymentId,projectName:p.name,status:p.deploymentStatus,createdAt:p.updatedAt}]:[]));
-  $("statDeployments").textContent=all.length;
+  $("statDeployments").textContent=activity.length;
   $("statFailed").textContent=projects.filter(p=>["failed","crashed","error"].includes(p.deploymentStatus)).length;
   $("recentProjects").innerHTML="";$("allProjects").innerHTML="";
   if(!projects.length){$("recentProjects").append(make("div","empty","No projects yet. Create your first project in the Projects tab."));$("allProjects").append(make("div","empty","Your project list is empty."))}
   else{projects.slice(0,4).forEach(p=>$("recentProjects").append(projectCard(p)));projects.forEach(p=>$("allProjects").append(projectCard(p)))}
   $("projectCountLabel").textContent=projects.length+" project"+(projects.length===1?"":"s");
-  const activities=projects.filter(p=>p.latestDeploymentId).map(p=>({id:p.latestDeploymentId,projectName:p.name,status:p.deploymentStatus,createdAt:p.updatedAt,message:"Latest deployment status"})).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
-  renderActivity($("recentActivity"),activities);renderActivity($("allActivity"),activities);
+  renderActivity($("recentActivity"),activity);renderActivity($("allActivity"),activity);
   const settings=$("settingsStatus");settings.innerHTML="";
   [["Control plane","Online"],["Owner login",statusData.ownerLogin],["Isolated worker",statusData.workerPool],["Deployments",statusData.deploymentsEnabled?"Enabled":"Waiting for worker"],["Secret encryption",statusData.environmentSecretEncryption],["Project storage",statusData.projectStore]].forEach(([label,value])=>{const row=make("div","activity");row.append(make("div","activity-main",""),make("span","",label),make("strong","",String(value).replaceAll("_"," ")));settings.append(row)});
  }catch(err){toast(err.message);$("onlineLabel").textContent="Connection issue"}

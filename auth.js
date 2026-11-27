@@ -146,6 +146,8 @@ async function handleAuth(req, res, url) {
     const header = req.headers["x-csrf-token"];
     if (!csrf || !header || csrf !== header) return json(res,403,{error:"CSRF validation failed."});
     const token = cookies[COOKIE_NAME];
+    const sessionCheck = await pool.query("SELECT csrf_hash FROM auth_sessions WHERE token_hash=$1 AND expires_at > now()", [hashToken(token)]);
+    if (!sessionCheck.rows[0] || sessionCheck.rows[0].csrf_hash !== hashToken(csrf)) return json(res,403,{error:"CSRF validation failed."});
     await pool.query("DELETE FROM auth_sessions WHERE token_hash=$1", [hashToken(token)]);
     clearSession(res);
     return json(res,200,{ok:true});

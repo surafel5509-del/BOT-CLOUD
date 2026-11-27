@@ -5,7 +5,8 @@
   "description": "BOT-CLOUD control panel starter",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:migrate": "node db/migrate.js"
   },
   "engines": {
     "node": ">=20"

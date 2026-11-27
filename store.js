@@ -142,6 +142,12 @@ async function getDeployment(id) {
   const state = await consistentRead();
   return state.deployments.find(d => d.id === id) || null;
 }
+async function listAllDeployments() {
+  const state = await consistentRead();
+  const names = new Map(state.projects.map(p => [p.id, p.name]));
+  return state.deployments.map(d => ({ ...d, projectName: names.get(d.projectId) || "Deleted project" }))
+    .sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,200);
+}
 async function listDeployments(projectId) {
   const state = await consistentRead();
   return state.deployments.filter(d => d.projectId === projectId)
@@ -149,4 +155,4 @@ async function listDeployments(projectId) {
 }
 module.exports = { listProjects, createProject, deleteProject, setProjectVariable,
   deleteProjectVariable, getProjectForWorker, recordDeployment, updateDeployment,
-  getDeployment, listDeployments };
+  getDeployment, listDeployments, listAllDeployments };

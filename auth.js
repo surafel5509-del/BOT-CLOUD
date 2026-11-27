@@ -79,6 +79,11 @@ function rateLimited(key) {
   if (attempts.size > 5000) attempts.clear();
   return entry.count > 10;
 }
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
 function validEmail(email) {
   return typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
@@ -98,7 +103,8 @@ async function handleAuth(req, res, url) {
   if (!pool) return json(res, 503, { error:"Database is not configured. Add DATABASE_URL before using accounts." });
 
   if (req.method === "POST" && ["/api/auth/signup","/api/auth/login"].includes(url.pathname)) {
-    const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+    if (!sameOrigin(req)) return json(res,403,{error:"Request origin check failed."});
+    const ip = String(req.socket.remoteAddress || "unknown");
     if (rateLimited(ip)) return json(res, 429, { error:"Too many attempts. Try again later." });
     let body;
     try { body = await readBody(req); } catch (e) {
@@ -140,6 +146,7 @@ async function handleAuth(req, res, url) {
     return user ? json(res,200,{user}) : json(res,401,{error:"Not signed in."});
   }
   if (req.method === "POST" && url.pathname === "/api/auth/logout") {
+    if (!sameOrigin(req)) return json(res,403,{error:"Request origin check failed."});
     if (!user) { clearSession(res); return json(res,200,{ok:true}); }
     const cookies = parseCookies(req.headers.cookie);
     const csrf = cookies[CSRF_NAME];

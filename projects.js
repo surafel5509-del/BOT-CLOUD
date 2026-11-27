@@ -21,6 +21,11 @@ async function readBody(req) {
   }
   try { return JSON.parse(raw || "{}"); } catch { throw new Error("INVALID_JSON"); }
 }
+function validBranch(value) {
+  return typeof value === "string" && value.length <= 100 &&
+    /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(value) &&
+    !value.includes("..") && !value.includes("//") && !value.endsWith("/") && !value.endsWith(".lock");
+}
 function validRepository(value) {
   return typeof value === "string" && value.length <= 500 &&
     /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?$/.test(value);
@@ -89,7 +94,7 @@ async function handleProjects(req, res, url) {
     const repositoryUrl = body.repositoryUrl ? String(body.repositoryUrl).trim() : "";
     const branch = typeof body.branch === "string" ? body.branch.trim() : "main";
     if (name.length < 1 || name.length > 80 || !["python","node"].includes(runtime) ||
-        !/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || (repositoryUrl && !validRepository(repositoryUrl))) {
+        !validBranch(branch) || (repositoryUrl && !validRepository(repositoryUrl))) {
       return send(res, 400, { error: "Enter a project name, Python/Node runtime, valid branch, and optional public GitHub repository URL." });
     }
     const project = await store.createProject({ name, runtime, repositoryUrl, branch });
@@ -100,6 +105,15 @@ async function handleProjects(req, res, url) {
   if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
 
   if (parts.length === 3 && parts[0] === "api" && parts[1] === "projects" && req.method === "DELETE") {
+    const deployments = await store.listDeployments(parts[2]);
+    if (deployments.length && !worker.isWorkerConfigured()) return send(res, 409, { error: "This project has deployment history. Connect the isolated worker before deleting it so running bots can be stopped safely." });
+    if (worker.isWorkerConfigured()) {
+      try {
+        for (const deployment of deployments) {
+          if (!["stopped","deleted"].includes(String(deployment.status).toLowerCase())) await worker.control(deployment, "stop");
+        }
+      } catch (error) { return errorResponse(res, error); }
+    }
     const removed = await store.deleteProject(parts[2]);
     return send(res, removed ? 200 : 404, removed ? { ok: true } : { error: "Project not found." });
   }

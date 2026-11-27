@@ -2,6 +2,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { getDatabaseStatus } = require("./db");
+const { handleAuth } = require("./auth");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -17,6 +18,11 @@ function sendJson(res, status, payload) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+
+  if (url.pathname.startsWith("/api/auth/")) {
+    try { return await handleAuth(req, res, url); }
+    catch { return sendJson(res, 500, { error: "Authentication service error." }); }
+  }
 
   if (req.method === "GET" && url.pathname === "/api/health") {
     return sendJson(res, 200, { ok: true, service: "bot-cloud-control-plane" });

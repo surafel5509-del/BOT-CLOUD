@@ -1,33 +1,43 @@
+"use strict";
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { getDatabaseStatus } = require("./db");
-const { handleAuth } = require("./auth");
+const { handleAuth, configured } = require("./auth");
 const { handleProjects } = require("./projects");
 
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT || 8080);
 const PUBLIC_DIR = path.join(__dirname, "public");
 
 function sendJson(res, status, payload) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "x-content-type-options": "nosniff"
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "same-origin",
+    "x-frame-options": "DENY"
   });
   res.end(JSON.stringify(payload));
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-
-  if (url.pathname === "/api/projects") {
-    try { return await handleProjects(req, res, url); }
-    catch { return sendJson(res, 500, { error: "Project service error." }); }
-  }
+  let url;
+  try { url = new URL(req.url, "http://" + (req.headers.host || "localhost")); }
+  catch { return sendJson(res, 400, { error: "Invalid URL." }); }
 
   if (url.pathname.startsWith("/api/auth/")) {
     try { return await handleAuth(req, res, url); }
-    catch { return sendJson(res, 500, { error: "Authentication service error." }); }
+    catch (error) {
+      console.error("Auth route failed:", error.message);
+      return sendJson(res, 500, { error: "Authentication request failed." });
+    }
+  }
+
+  if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
+    try { return await handleProjects(req, res, url); }
+    catch (error) {
+      console.error("Project route failed:", error.message);
+      return sendJson(res, 500, { error: "Project request failed." });
+    }
   }
 
   if (req.method === "GET" && url.pathname === "/api/health") {
@@ -37,28 +47,26 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/status") {
     return sendJson(res, 200, {
       name: "BOT-CLOUD",
-      version: "0.2.0",
+      version: "0.3.0",
       controlPlane: "online",
-      database: process.env.DATABASE_URL ? "configured_check_required" : "not_configured",
+      ownerLogin: configured() ? "configured" : "needs_configuration",
+      publicSignup: false,
+      projectStore: "local_file",
       workerPool: "not_configured",
       deploymentsEnabled: false,
-      message: "Secure isolated workers must be configured before running customer code."
+      logsEnabled: false,
+      environmentSecretEncryption: process.env.APP_ENCRYPTION_KEY ? "configured_check_required" : "not_configured",
+      warning: "Project data uses the service filesystem. It may be lost on redeploy until a persistent volume or external database is configured. Customer code execution is disabled until isolated workers are connected."
     });
   }
 
-  if (req.method === "GET" && url.pathname === "/api/db-status") {
-    const status = await getDatabaseStatus();
-    return sendJson(res, status.available ? 200 : 503, status);
-  }
-
   if (req.method !== "GET" && req.method !== "HEAD") {
-    return sendJson(res, 405, { error: "Method not allowed" });
+    return sendJson(res, 405, { error: "Method not allowed." });
   }
 
   const requested = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
   const filePath = path.resolve(PUBLIC_DIR, requested);
-
-  if (!filePath.startsWith(PUBLIC_DIR + path.sep)) {
+  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     return res.end("Forbidden");
   }
@@ -72,16 +80,18 @@ const server = http.createServer(async (req, res) => {
     const types = {
       ".html": "text/html; charset=utf-8",
       ".css": "text/css; charset=utf-8",
-      ".js": "text/javascript; charset=utf-8"
+      ".js": "text/javascript; charset=utf-8",
+      ".svg": "image/svg+xml"
     };
     res.writeHead(200, {
       "content-type": types[ext] || "application/octet-stream",
-      "x-content-type-options": "nosniff"
+      "x-content-type-options": "nosniff",
+      "cache-control": ext === ".html" ? "no-cache" : "public, max-age=300"
     });
     res.end(req.method === "HEAD" ? undefined : data);
   });
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`BOT-CLOUD control plane listening on port ${PORT}`);
+  console.log("BOT-CLOUD control plane listening on port " + PORT);
 });

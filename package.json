@@ -1,0 +1,13 @@
+{
+  "name": "bot-cloud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BOT-CLOUD control panel starter",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

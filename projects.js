@@ -1,6 +1,7 @@
 "use strict";
 const { verifySession, csrfValid } = require("./auth");
 const store = require("./store");
+const worker = require("./worker");
 
 function send(res, status, body) {
   res.writeHead(status, { "content-type":"application/json; charset=utf-8", "cache-control":"no-store", "x-content-type-options":"nosniff" });
@@ -24,18 +25,58 @@ function validRepository(value) {
   return typeof value === "string" && value.length <= 500 &&
     /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?$/.test(value);
 }
+function errorResponse(res, error) {
+  const status = Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 502;
+  return send(res, status, { error: error.message || "Worker request failed." });
+}
 
 async function handleProjects(req, res, url) {
   const user = verifySession(req);
   if (!user) return send(res, 401, { error: "Sign in required." });
+  const parts = url.pathname.split("/").filter(Boolean);
+
   if (req.method === "GET" && url.pathname === "/api/projects") {
     return send(res, 200, { projects: await store.listProjects() });
   }
-  if (!["POST","DELETE"].includes(req.method)) return send(res, 405, { error: "Method not allowed." });
-  if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
+  if (req.method === "POST" && parts.length === 3 && parts[0] === "api" && parts[1] === "projects" && parts[2] === "deploy") {
+    return send(res, 404, { error: "Project ID is required." });
+  }
+  if (req.method === "POST" && parts.length === 4 && parts[0] === "api" && parts[1] === "projects" && parts[3] === "deploy") {
+    if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
+    try {
+      const deployment = await worker.deploy(parts[2]);
+      return send(res, 202, { deployment });
+    } catch (error) { return errorResponse(res, error); }
+  }
+  if (req.method === "GET" && parts.length === 4 && parts[0] === "api" && parts[1] === "projects" && parts[3] === "deployments") {
+    return send(res, 200, { deployments: await store.listDeployments(parts[2]) });
+  }
 
-  const parts = url.pathname.split("/").filter(Boolean);
-  if (req.method === "POST" && parts.length === 2) {
+  if (req.method === "POST" && parts.length === 4 && parts[0] === "api" && parts[1] === "deployments" && ["restart","stop"].includes(parts[3])) {
+    if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
+    try {
+      const deployment = await store.getDeployment(parts[2]);
+      if (!deployment) return send(res, 404, { error: "Deployment not found." });
+      return send(res, 200, { deployment: await worker.control(deployment, parts[3]) });
+    } catch (error) { return errorResponse(res, error); }
+  }
+  if (req.method === "GET" && parts.length === 4 && parts[0] === "api" && parts[1] === "deployments" && parts[3] === "logs") {
+    try {
+      const deployment = await store.getDeployment(parts[2]);
+      if (!deployment) return send(res, 404, { error: "Deployment not found." });
+      return send(res, 200, await worker.logs(deployment));
+    } catch (error) { return errorResponse(res, error); }
+  }
+  if (req.method === "GET" && parts.length === 3 && parts[0] === "api" && parts[1] === "deployments") {
+    try {
+      const deployment = await store.getDeployment(parts[2]);
+      if (!deployment) return send(res, 404, { error: "Deployment not found." });
+      return send(res, 200, { deployment: await worker.refresh(deployment) });
+    } catch (error) { return errorResponse(res, error); }
+  }
+
+  if (req.method === "POST" && parts.length === 2 && parts[0] === "api" && parts[1] === "projects") {
+    if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
     let body;
     try { body = await readBody(req); } catch (error) {
       return send(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body." });
@@ -52,11 +93,13 @@ async function handleProjects(req, res, url) {
     return send(res, 201, { project });
   }
 
+  if (!["POST","DELETE"].includes(req.method)) return send(res, 405, { error: "Method not allowed." });
+  if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
+
   if (parts.length === 3 && parts[0] === "api" && parts[1] === "projects" && req.method === "DELETE") {
     const removed = await store.deleteProject(parts[2]);
     return send(res, removed ? 200 : 404, removed ? { ok: true } : { error: "Project not found." });
   }
-
   if (parts.length === 4 && parts[0] === "api" && parts[1] === "projects" && parts[3] === "variables" && req.method === "POST") {
     let body;
     try { body = await readBody(req); } catch { return send(res, 400, { error: "Invalid request body." }); }
@@ -68,18 +111,17 @@ async function handleProjects(req, res, url) {
     try {
       const saved = await store.setProjectVariable(parts[2], name, value);
       return send(res, saved ? 200 : 404, saved ? { ok: true, name } : { error: "Project not found." });
-    } catch (error) {
+    } catch {
       return send(res, 503, { error: "Secret storage is not configured. Set APP_ENCRYPTION_KEY to a 32-byte base64 or 64-character hex key." });
     }
   }
-
   if (parts.length === 5 && parts[0] === "api" && parts[1] === "projects" && parts[3] === "variables" && req.method === "DELETE") {
-    const name = decodeURIComponent(parts[4]).toUpperCase();
+    let name;
+    try { name = decodeURIComponent(parts[4]).toUpperCase(); } catch { return send(res, 400, { error: "Invalid variable name." }); }
     if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(name)) return send(res, 400, { error: "Invalid variable name." });
     const removed = await store.deleteProjectVariable(parts[2], name);
     return send(res, removed ? 200 : 404, removed ? { ok: true } : { error: "Project or variable not found." });
   }
-
   return send(res, 404, { error: "Route not found." });
 }
 module.exports = { handleProjects };

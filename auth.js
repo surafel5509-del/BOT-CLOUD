@@ -1,84 +1,40 @@
+"use strict";
 const crypto = require("node:crypto");
-const { promisify } = require("node:util");
-const { getPool } = require("./db");
 
-const scrypt = promisify(crypto.scrypt);
-const SESSION_DAYS = 7;
-const COOKIE_SECURE = process.env.NODE_ENV === "production";
-const COOKIE_NAME = COOKIE_SECURE ? "__Host-botcloud_session" : "botcloud_session";
-const CSRF_NAME = "botcloud_csrf";
-
-function parseCookies(header = "") {
-  return Object.fromEntries(header.split(";").map(part => {
-    const i = part.indexOf("=");
-    if (i < 0) return ["", ""];
-    try { return [part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim())]; }
-    catch { return ["", ""]; }
-  }).filter(([k]) => k));
-}
-function cookie(name, value, options = {}) {
-  const bits = [`${name}=${encodeURIComponent(value)}`, "Path=/", "SameSite=Strict"];
-  if (options.httpOnly) bits.push("HttpOnly");
-  if (options.maxAge !== undefined) bits.push(`Max-Age=${options.maxAge}`);
-  if (COOKIE_SECURE) bits.push("Secure");
-  return bits.join("; ");
-}
-function appendCookies(res, values) {
-  const old = res.getHeader("Set-Cookie");
-  res.setHeader("Set-Cookie", [...(old ? (Array.isArray(old) ? old : [old]) : []), ...values]);
-}
-function json(res, status, data) {
-  res.writeHead(status, { "content-type":"application/json; charset=utf-8", "cache-control":"no-store", "x-content-type-options":"nosniff" });
-  res.end(JSON.stringify(data));
-}
-function hashToken(token) {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
-async function hashPassword(password) {
-  const salt = crypto.randomBytes(16);
-  const derived = await scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 });
-  return `scrypt:${salt.toString("hex")}:${Buffer.from(derived).toString("hex")}`;
-}
-async function verifyPassword(password, stored) {
-  const [scheme, saltHex, hashHex] = String(stored || "").split(":");
-  if (scheme !== "scrypt" || !saltHex || !hashHex) return false;
-  const actual = Buffer.from(await scrypt(password, Buffer.from(saltHex, "hex"), 64, { N:16384, r:8, p:1 }));
-  const expected = Buffer.from(hashHex, "hex");
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
-}
-function issueSession(res, userId) {
-  const token = crypto.randomBytes(32).toString("base64url");
-  const csrf = crypto.randomBytes(24).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000);
-  appendCookies(res, [
-    cookie(COOKIE_NAME, token, { httpOnly:true, maxAge:SESSION_DAYS*86400 }),
-    cookie(CSRF_NAME, csrf, { maxAge:SESSION_DAYS*86400 })
-  ]);
-  return { tokenHash:hashToken(token), csrfHash:hashToken(csrf), expiresAt };
-}
-function clearSession(res) {
-  appendCookies(res, [
-    cookie(COOKIE_NAME, "", { httpOnly:true, maxAge:0 }),
-    cookie(CSRF_NAME, "", { maxAge:0 })
-  ]);
-}
-async function readBody(req, limit = 8192) {
-  let raw = "";
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > limit) throw new Error("BODY_TOO_LARGE");
-  }
-  try { return JSON.parse(raw || "{}"); } catch { throw new Error("INVALID_JSON"); }
-}
+const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-botcloud_session" : "botcloud_session";
+const CSRF_COOKIE = "botcloud_csrf";
 const attempts = new Map();
-function rateLimited(key) {
-  const now = Date.now();
-  const entry = attempts.get(key) || { count:0, start:now };
-  if (now - entry.start > 10*60*1000) { entry.count=0; entry.start=now; }
-  entry.count++;
-  attempts.set(key, entry);
-  if (attempts.size > 5000) attempts.clear();
-  return entry.count > 10;
+
+function json(res, status, body) {
+  res.writeHead(status, { "content-type":"application/json; charset=utf-8", "cache-control":"no-store", "x-content-type-options":"nosniff" });
+  res.end(JSON.stringify(body));
+}
+function parseCookies(header = "") {
+  const result = {};
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index <= 0) continue;
+    try { result[part.slice(0,index).trim()] = decodeURIComponent(part.slice(index+1).trim()); } catch {}
+  }
+  return result;
+}
+function setCookies(res, values) {
+  const previous = res.getHeader("Set-Cookie");
+  res.setHeader("Set-Cookie", [...(previous ? (Array.isArray(previous) ? previous : [previous]) : []), ...values]);
+}
+function cookie(name, value, maxAge, httpOnly = false) {
+  const parts = [name + "=" + encodeURIComponent(value), "Path=/", "SameSite=Strict", "Max-Age=" + maxAge];
+  if (httpOnly) parts.push("HttpOnly");
+  if (process.env.NODE_ENV === "production") parts.push("Secure");
+  return parts.join("; ");
+}
+function configured() {
+  return typeof process.env.ADMIN_EMAIL === "string" &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.ADMIN_EMAIL) &&
+    typeof process.env.ADMIN_PASSWORD === "string" &&
+    process.env.ADMIN_PASSWORD.length >= 14 &&
+    typeof process.env.SESSION_SECRET === "string" &&
+    Buffer.byteLength(process.env.SESSION_SECRET) >= 32;
 }
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -88,81 +44,97 @@ function sameOrigin(req) {
     return parsed.host === req.headers.host && (process.env.NODE_ENV !== "production" || parsed.protocol === "https:");
   } catch { return false; }
 }
-function validEmail(email) {
-  return typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+function sign(value) {
+  return crypto.createHmac("sha256", process.env.SESSION_SECRET).update(value).digest("base64url");
 }
-async function currentUser(req) {
-  const pool = getPool();
-  if (!pool) return null;
-  const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
-  if (!token) return null;
-  const result = await pool.query(
-    "SELECT u.id, u.email FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at > now()",
-    [hashToken(token)]
-  );
-  return result.rows[0] || null;
+function issueSession(res) {
+  const payload = Buffer.from(JSON.stringify({ email: process.env.ADMIN_EMAIL.trim().toLowerCase(), exp: Date.now() + 8 * 60 * 60 * 1000 })).toString("base64url");
+  const token = payload + "." + sign(payload);
+  const csrf = crypto.randomBytes(24).toString("base64url");
+  setCookies(res, [
+    cookie(SESSION_COOKIE, token, 8 * 60 * 60, true),
+    cookie(CSRF_COOKIE, csrf, 8 * 60 * 60, false)
+  ]);
 }
-async function handleAuth(req, res, url) {
-  const pool = getPool();
-  if (!pool) return json(res, 503, { error:"Database is not configured. Add DATABASE_URL before using accounts." });
+function clearSession(res) {
+  setCookies(res, [cookie(SESSION_COOKIE, "", 0, true), cookie(CSRF_COOKIE, "", 0, false)]);
+}
+function verifySession(req) {
+  if (!configured()) return null;
+  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+  if (!token || token.length > 2048) return null;
+  const [payload, signature, extra] = token.split(".");
+  if (!payload || !signature || extra) return null;
+  const expected = Buffer.from(sign(payload));
+  const supplied = Buffer.from(signature);
+  if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (data.email !== process.env.ADMIN_EMAIL.trim().toLowerCase() || !Number.isFinite(data.exp) || data.exp <= Date.now()) return null;
+    return { email: data.email };
+  } catch { return null; }
+}
+function csrfValid(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const header = req.headers["x-csrf-token"];
+  return !!(cookies[CSRF_COOKIE] && header && cookies[CSRF_COOKIE] === header);
+}
+function limited(key) {
+  const now = Date.now();
+  let item = attempts.get(key);
+  if (!item || now - item.start > 10 * 60 * 1000) item = { start: now, count: 0 };
+  item.count++;
+  attempts.set(key, item);
+  if (attempts.size > 3000) attempts.clear();
+  return item.count > 8;
+}
+function safeEqual(a, b) {
+  const left = crypto.createHash("sha256").update(String(a)).digest();
+  const right = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(left, right);
+}
+async function readBody(req) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 8192) throw new Error("BODY_TOO_LARGE");
+  }
+  try { return JSON.parse(raw || "{}"); } catch { throw new Error("INVALID_JSON"); }
+}
 
-  if (req.method === "POST" && ["/api/auth/signup","/api/auth/login"].includes(url.pathname)) {
-    if (!sameOrigin(req)) return json(res,403,{error:"Request origin check failed."});
+async function handleAuth(req, res, url) {
+  if (url.pathname === "/api/auth/signup") return json(res, 404, { error: "Public registration is disabled." });
+  if (req.method === "GET" && url.pathname === "/api/auth/me") {
+    const user = verifySession(req);
+    return user ? json(res, 200, { user }) : json(res, 401, { error: "Sign in required." });
+  }
+  if (req.method === "POST" && url.pathname === "/api/auth/login") {
+    if (!sameOrigin(req)) return json(res, 403, { error: "Origin validation failed." });
+    if (!configured()) return json(res, 503, { error: "Owner login is not configured. Set ADMIN_EMAIL, ADMIN_PASSWORD and SESSION_SECRET in Railway variables." });
     const ip = String(req.socket.remoteAddress || "unknown");
-    if (rateLimited(ip)) return json(res, 429, { error:"Too many attempts. Try again later." });
+    if (limited(ip)) return json(res, 429, { error: "Too many login attempts. Wait 10 minutes." });
     let body;
-    try { body = await readBody(req); } catch (e) {
-      return json(res, e.message === "BODY_TOO_LARGE" ? 413 : 400, { error:"Invalid request body." });
+    try { body = await readBody(req); } catch (error) {
+      return json(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body." });
     }
     const email = String(body.email || "").trim().toLowerCase();
-    const password = body.password;
-    if (!validEmail(email) || typeof password !== "string" || password.length < 12 || password.length > 128) {
-      return json(res, 400, { error:"Enter a valid email and a password between 12 and 128 characters." });
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!safeEqual(email, process.env.ADMIN_EMAIL.trim().toLowerCase()) ||
+        !safeEqual(password, process.env.ADMIN_PASSWORD)) {
+      return json(res, 401, { error: "Email or password is incorrect." });
     }
-    try {
-      let user;
-      if (url.pathname.endsWith("signup")) {
-        const passwordHash = await hashPassword(password);
-        const created = await pool.query(
-          "INSERT INTO users(email,password_hash) VALUES($1,$2) ON CONFLICT(email) DO NOTHING RETURNING id,email",
-          [email,passwordHash]
-        );
-        user = created.rows[0];
-        if (!user) return json(res, 409, { error:"An account with that email already exists." });
-      } else {
-        const found = await pool.query("SELECT id,email,password_hash FROM users WHERE email=$1", [email]);
-        if (!found.rows[0] || !(await verifyPassword(password, found.rows[0].password_hash))) {
-          return json(res, 401, { error:"Email or password is incorrect." });
-        }
-        user = { id:found.rows[0].id, email:found.rows[0].email };
-      }
-      const session = issueSession(res, user.id);
-      await pool.query("INSERT INTO auth_sessions(user_id,token_hash,csrf_hash,expires_at) VALUES($1,$2,$3,$4)",
-        [user.id,session.tokenHash,session.csrfHash,session.expiresAt]);
-      return json(res, 200, { user });
-    } catch {
-      return json(res, 500, { error:"Account request failed. Check database migrations and try again." });
-    }
-  }
-
-  const user = await currentUser(req);
-  if (req.method === "GET" && url.pathname === "/api/auth/me") {
-    return user ? json(res,200,{user}) : json(res,401,{error:"Not signed in."});
+    attempts.delete(ip);
+    issueSession(res);
+    return json(res, 200, { user: { email: process.env.ADMIN_EMAIL.trim().toLowerCase() } });
   }
   if (req.method === "POST" && url.pathname === "/api/auth/logout") {
-    if (!sameOrigin(req)) return json(res,403,{error:"Request origin check failed."});
-    if (!user) { clearSession(res); return json(res,200,{ok:true}); }
-    const cookies = parseCookies(req.headers.cookie);
-    const csrf = cookies[CSRF_NAME];
-    const header = req.headers["x-csrf-token"];
-    if (!csrf || !header || csrf !== header) return json(res,403,{error:"CSRF validation failed."});
-    const token = cookies[COOKIE_NAME];
-    const sessionCheck = await pool.query("SELECT csrf_hash FROM auth_sessions WHERE token_hash=$1 AND expires_at > now()", [hashToken(token)]);
-    if (!sessionCheck.rows[0] || sessionCheck.rows[0].csrf_hash !== hashToken(csrf)) return json(res,403,{error:"CSRF validation failed."});
-    await pool.query("DELETE FROM auth_sessions WHERE token_hash=$1", [hashToken(token)]);
+    if (!sameOrigin(req)) return json(res, 403, { error: "Origin validation failed." });
+    if (!verifySession(req)) { clearSession(res); return json(res, 200, { ok: true }); }
+    if (!csrfValid(req)) return json(res, 403, { error: "CSRF validation failed." });
     clearSession(res);
-    return json(res,200,{ok:true});
+    return json(res, 200, { ok: true });
   }
-  return json(res,404,{error:"Not found."});
+  return json(res, 404, { error: "Not found." });
 }
-module.exports = { handleAuth };
+
+module.exports = { handleAuth, verifySession, csrfValid, configured };

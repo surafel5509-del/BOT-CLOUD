@@ -5,13 +5,12 @@ const crypto = require("node:crypto");
 
 const dataDir = process.env.BOT_CLOUD_DATA_DIR || path.join(__dirname, "data");
 const dataFile = path.join(dataDir, "state.json");
-let writeQueue = Promise.resolve();
+let transactionQueue = Promise.resolve();
 
 async function readState() {
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   try {
-    const raw = await fs.readFile(dataFile, "utf8");
-    const state = JSON.parse(raw);
+    const state = JSON.parse(await fs.readFile(dataFile, "utf8"));
     if (!state || !Array.isArray(state.projects)) throw new Error("Invalid state file");
     return state;
   } catch (error) {
@@ -20,15 +19,27 @@ async function readState() {
   }
 }
 
-async function writeState(state) {
-  const operation = async () => {
-    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
-    const temp = dataFile + "." + crypto.randomUUID() + ".tmp";
-    await fs.writeFile(temp, JSON.stringify(state, null, 2), { mode: 0o600 });
-    await fs.rename(temp, dataFile);
-  };
-  writeQueue = writeQueue.then(operation, operation);
-  return writeQueue;
+async function persistState(state) {
+  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+  const temp = dataFile + "." + crypto.randomUUID() + ".tmp";
+  await fs.writeFile(temp, JSON.stringify(state, null, 2), { mode: 0o600 });
+  await fs.rename(temp, dataFile);
+}
+
+function transaction(mutator) {
+  const task = transactionQueue.then(async () => {
+    const state = await readState();
+    const result = await mutator(state);
+    await persistState(state);
+    return result;
+  });
+  transactionQueue = task.catch(() => {});
+  return task;
+}
+
+async function consistentRead() {
+  await transactionQueue;
+  return readState();
 }
 
 function encryptionKey() {
@@ -49,57 +60,58 @@ function encryptSecret(value) {
   return ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(":");
 }
 
-async function listProjects() {
-  const state = await readState();
-  return state.projects.map(({ id, name, runtime, repositoryUrl, branch, createdAt, variables }) => ({
-    id, name, runtime, repositoryUrl, branch, createdAt,
-    variableNames: Object.keys(variables || {}).sort(),
+function publicProject(project) {
+  return {
+    id: project.id, name: project.name, runtime: project.runtime,
+    repositoryUrl: project.repositoryUrl, branch: project.branch,
+    createdAt: project.createdAt, variableNames: Object.keys(project.variables || {}).sort(),
     deploymentStatus: "not_configured"
-  }));
+  };
+}
+
+async function listProjects() {
+  const state = await consistentRead();
+  return state.projects.map(publicProject);
 }
 
 async function createProject(input) {
-  const state = await readState();
-  const project = {
-    id: crypto.randomUUID(),
-    name: input.name,
-    runtime: input.runtime,
-    repositoryUrl: input.repositoryUrl || null,
-    branch: input.branch || "main",
-    createdAt: new Date().toISOString(),
-    variables: {}
-  };
-  state.projects.unshift(project);
-  await writeState(state);
-  return (await listProjects()).find(item => item.id === project.id);
+  return transaction(state => {
+    const project = {
+      id: crypto.randomUUID(), name: input.name, runtime: input.runtime,
+      repositoryUrl: input.repositoryUrl || null, branch: input.branch || "main",
+      createdAt: new Date().toISOString(), variables: {}
+    };
+    state.projects.unshift(project);
+    return publicProject(project);
+  });
 }
 
 async function deleteProject(id) {
-  const state = await readState();
-  const next = state.projects.filter(project => project.id !== id);
-  if (next.length === state.projects.length) return false;
-  state.projects = next;
-  await writeState(state);
-  return true;
+  return transaction(state => {
+    const index = state.projects.findIndex(project => project.id === id);
+    if (index < 0) return false;
+    state.projects.splice(index, 1);
+    return true;
+  });
 }
 
 async function setProjectVariable(projectId, name, value) {
-  const state = await readState();
-  const project = state.projects.find(item => item.id === projectId);
-  if (!project) return false;
-  project.variables ||= {};
-  project.variables[name] = encryptSecret(value);
-  await writeState(state);
-  return true;
+  return transaction(state => {
+    const project = state.projects.find(item => item.id === projectId);
+    if (!project) return false;
+    project.variables ||= {};
+    project.variables[name] = encryptSecret(value);
+    return true;
+  });
 }
 
 async function deleteProjectVariable(projectId, name) {
-  const state = await readState();
-  const project = state.projects.find(item => item.id === projectId);
-  if (!project || !project.variables || !Object.hasOwn(project.variables, name)) return false;
-  delete project.variables[name];
-  await writeState(state);
-  return true;
+  return transaction(state => {
+    const project = state.projects.find(item => item.id === projectId);
+    if (!project || !project.variables || !Object.hasOwn(project.variables, name)) return false;
+    delete project.variables[name];
+    return true;
+  });
 }
 
 module.exports = { listProjects, createProject, deleteProject, setProjectVariable, deleteProjectVariable };

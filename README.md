@@ -1,47 +1,72 @@
 # BOT-CLOUD
 
-BOT-CLOUD is an early-stage bot hosting platform.
+BOT-CLOUD is a private, single-owner bot-hosting control-panel foundation.
 
-## Current foundation
+## Implemented
 
-- Node.js HTTP server (Node 20+)
-- Responsive dashboard
-- `GET /api/health` health check
-- `GET /api/status` platform capability status
-- `GET /api/db-status` safe PostgreSQL connectivity check
-- PostgreSQL connection-pool adapter (`db.js`)
+- Node.js 20+ HTTP server and responsive owner dashboard.
+- Single-owner login configured with Railway environment variables; public signup is disabled.
+- Signed, expiring HttpOnly session cookies, SameSite protection, origin checks, CSRF checks for state-changing requests, and in-memory login throttling.
+- Project creation, listing, and deletion for Python and Node.js project metadata.
+- Project environment variables encrypted at rest with AES-256-GCM. Secret values are never returned by the API after saving.
+- Health and capability status endpoints.
+- Automated tests for the local project store and disabled public signup.
+
+## Configure the owner login
+
+Set these variables on the BOT-CLOUD Railway service. Do not put real values in GitHub:
+
+- `ADMIN_EMAIL`: the one email address allowed to sign in.
+- `ADMIN_PASSWORD`: a strong password of at least 14 characters.
+- `SESSION_SECRET`: at least 32 random bytes encoded as text.
+- `APP_ENCRYPTION_KEY`: exactly 32 random bytes encoded as base64 or 64 hexadecimal characters.
+- `BOT_CLOUD_DATA_DIR`: optional data directory. Use `/data` when a persistent Railway volume is attached at `/data`.
+
+Example key generation on a trusted computer:
+
+```bash
+openssl rand -base64 32
+```
+
+Generate separate random values for `SESSION_SECRET` and `APP_ENCRYPTION_KEY`. Keep a secure backup of the encryption key: losing it makes saved project secrets unreadable.
 
 ## Run locally
 
 ```bash
+cp .env.example .env
+npm install
+npm test
 npm start
-```
+``
 
-The app listens on `0.0.0.0:$PORT` (defaults to port 3000).
+The server listens on `0.0.0.0:$PORT` (defaults to port 8080).
 
-## Deployment safety
+## Important storage limitation
 
-The dashboard is a control plane only. It does **not** execute customer-supplied code.
-Before enabling deployments, add a separate worker system with strong isolation, CPU/RAM/disk limits, restricted networking, secret management, and authenticated control-plane-to-worker communication.
+The current project store writes JSON to the service filesystem. Railway's container filesystem is not a substitute for a persistent volume; project records and encrypted variables may be lost on redeploy unless a persistent volume is attached and `BOT_CLOUD_DATA_DIR=/data` is configured. No database or volume has been created.
 
-## Roadmap
+## Deployment and worker limitations
 
-1. Authentication and user accounts
-2. Projects and GitHub repository connection
-3. Secure isolated workers
-4. Deployment lifecycle, logs, environment variables and usage limits
-5. Billing and plans
+Actual Python/Node customer code execution is intentionally disabled. The current Railway service is the control plane, not a secure multi-tenant worker. It does not yet have:
+- A separate isolated worker pool with CPU, memory, disk and network restrictions.
+- A Railway deployment API credential or worker-control credential.
+- Real deploy/restart/stop operations or customer runtime logs.
+- Persistent storage provisioned for project records.
+- Billing, plan enforcement, usage metering, or payment integration.
 
+Do not enable customer code execution inside this web service, expose the Docker socket, or execute shell commands supplied by users. A production deployment engine must use a separate hardened worker architecture and authenticated control-plane-to-worker communication.
 
-## Database foundation
+## API
 
-A PostgreSQL schema starter is available at `db/schema.sql`. It defines users, projects, deployment records and encrypted project-variable storage. The current server does not yet connect to PostgreSQL or expose signup/login APIs.
+- `GET /api/health`
+- `GET /api/status`
+- `POST /api/auth/login`
+- `GET /api/auth/me`
+- `POST /api/auth/logout`
+- `GET /api/projects`
+- `POST /api/projects`
+- `DELETE /api/projects/:id`
+- `POST /api/projects/:id/variables`
+- `DELETE /api/projects/:id/variables/:name`
 
-For local configuration, copy `.env.example` to `.env` and set `DATABASE_URL` only in your local environment. Never commit real credentials.
-
-See [docs/architecture.md](docs/architecture.md) for the security requirements and implementation sequence. Customer deployments remain disabled until authenticated tenant isolation and separate secure workers are implemented.
-
-
-## Account authentication MVP
-
-The initial account endpoints are implemented in `auth.js`: signup, login, current-user lookup and logout. Passwords use Node scrypt; session tokens are stored as hashes and sent in HttpOnly cookies. Apply the database schema before use. Set `DATABASE_URL` as a Railway variable (never commit it), then run `npm run db:migrate` in an environment with database access. Read [docs/authentication.md](docs/authentication.md) for limitations. This is not production-ready: email verification, password recovery, distributed rate limiting, tenant-scoped project APIs and isolated customer workers remain future work. Deploy and customer-code execution remain disabled.
+Public signup is deliberately disabled.

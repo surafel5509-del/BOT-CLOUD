@@ -8,6 +8,8 @@ BOT-CLOUD is an early-stage bot hosting platform.
 - Responsive dashboard
 - `GET /api/health` health check
 - `GET /api/status` platform capability status
+- `GET /api/db-status` safe PostgreSQL connectivity check
+- PostgreSQL connection-pool adapter (`db.js`)
 
 ## Run locally
 

@@ -35,6 +35,9 @@ async function handleProjects(req, res, url) {
   if (!user) return send(res, 401, { error: "Sign in required." });
   const parts = url.pathname.split("/").filter(Boolean);
 
+  if (req.method === "GET" && url.pathname === "/api/deployments") {
+    return send(res, 200, { deployments: await store.listAllDeployments() });
+  }
   if (req.method === "GET" && url.pathname === "/api/projects") {
     return send(res, 200, { projects: await store.listProjects() });
   }

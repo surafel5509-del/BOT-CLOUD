@@ -40,3 +40,8 @@ A PostgreSQL schema starter is available at `db/schema.sql`. It defines users, p
 For local configuration, copy `.env.example` to `.env` and set `DATABASE_URL` only in your local environment. Never commit real credentials.
 
 See [docs/architecture.md](docs/architecture.md) for the security requirements and implementation sequence. Customer deployments remain disabled until authenticated tenant isolation and separate secure workers are implemented.
+
+
+## Account authentication MVP
+
+The initial account endpoints are implemented in `auth.js`: signup, login, current-user lookup and logout. Passwords use Node scrypt; session tokens are stored as hashes and sent in HttpOnly cookies. Apply the database schema before use. Set `DATABASE_URL` as a Railway variable (never commit it), then run `npm run db:migrate` in an environment with database access. Read [docs/authentication.md](docs/authentication.md) for limitations. This is not production-ready: email verification, password recovery, distributed rate limiting, tenant-scoped project APIs and isolated customer workers remain future work. Deploy and customer-code execution remain disabled.

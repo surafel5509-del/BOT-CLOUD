@@ -12,7 +12,8 @@ function parseCookies(header = "") {
   return Object.fromEntries(header.split(";").map(part => {
     const i = part.indexOf("=");
     if (i < 0) return ["", ""];
-    return [part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim())];
+    try { return [part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim())]; }
+    catch { return ["", ""]; }
   }).filter(([k]) => k));
 }
 function cookie(name, value, options = {}) {
@@ -82,7 +83,10 @@ function rateLimited(key) {
 function sameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return false;
-  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+  try {
+    const parsed = new URL(origin);
+    return parsed.host === req.headers.host && (process.env.NODE_ENV !== "production" || parsed.protocol === "https:");
+  } catch { return false; }
 }
 function validEmail(email) {
   return typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);

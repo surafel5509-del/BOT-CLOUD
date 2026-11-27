@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getDatabaseStatus } = require("./db");
 const { handleAuth } = require("./auth");
+const { handleProjects } = require("./projects");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -18,6 +19,11 @@ function sendJson(res, status, payload) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+
+  if (url.pathname === "/api/projects") {
+    try { return await handleProjects(req, res, url); }
+    catch { return sendJson(res, 500, { error: "Project service error." }); }
+  }
 
   if (url.pathname.startsWith("/api/auth/")) {
     try { return await handleAuth(req, res, url); }

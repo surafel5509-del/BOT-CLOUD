@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>BOT-CLOUD · Bot hosting</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1020;--panel:#121a2d;--line:#24314b;--muted:#91a0ba;--text:#edf3ff;--accent:#72e0bd;--blue:#8ba8ff}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0%,#1b2b49 0,transparent 35%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+    .wrap{max-width:1100px;margin:auto;padding:28px 20px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:38px}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:20px;letter-spacing:.04em}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#72e0bd,#8ba8ff);display:grid;place-items:center;color:#08111e;font-weight:900}
+    .pill{border:1px solid #285744;background:#102b27;color:#8df0c8;border-radius:99px;padding:6px 11px;font-size:12px;font-weight:700}
+    h1{font-size:clamp(30px,5vw,48px);line-height:1.08;margin:0 0 12px;letter-spacing:-.04em}.lead{color:var(--muted);max-width:650px;margin:0}
+    .hero{margin-bottom:30px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:26px 0}
+    .card{background:linear-gradient(180deg,#151f34,#11192a);border:1px solid var(--line);border-radius:16px;padding:19px;min-width:0}
+    .kicker{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.1em;font-weight:700}.value{font-size:22px;font-weight:750;margin-top:8px}.sub{font-size:13px;color:var(--muted);margin-top:4px}
+    .section{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:32px 0 12px}.section h2{font-size:18px;margin:0}
+    .notice{display:flex;gap:13px;align-items:flex-start;border:1px solid #5b4a2a;background:#292316;border-radius:14px;padding:16px;color:#f4d99b}
+    .notice strong{display:block;color:#ffe6ad;margin-bottom:3px}.notice p{margin:0;font-size:13px;color:#d8c69c}
+    .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.step-num{width:28px;height:28px;border-radius:9px;background:#202e49;color:var(--blue);display:grid;place-items:center;font-weight:800;margin-bottom:12px}
+    .step h3{font-size:15px;margin:0 0 6px}.step p{font-size:13px;color:var(--muted);margin:0}
+    footer{margin-top:34px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:12px}
+    @media(max-width:720px){.grid,.steps{grid-template-columns:1fr}.top{align-items:flex-start}.wrap{padding:20px 15px 42px}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div class="brand"><div class="logo">B</div><span>BOT-CLOUD</span></div>
+      <span class="pill" id="health">Checking status…</span>
+    </header>
+    <section class="hero">
+      <h1>Deploy bots.<br>Keep them running.</h1>
+      <p class="lead">A simple home for deploying and managing Telegram bots and other small apps. The first control-panel foundation is online.</p>
+    </section>
+    <section class="grid" aria-label="Platform status">
+      <article class="card"><div class="kicker">Control panel</div><div class="value" id="control">Checking…</div><div class="sub">Dashboard and API</div></article>
+      <article class="card"><div class="kicker">Worker pool</div><div class="value" id="workers">Checking…</div><div class="sub">Isolated app runtime</div></article>
+      <article class="card"><div class="kicker">Deployments</div><div class="value" id="deployments">Checking…</div><div class="sub">Customer code execution</div></article>
+    </section>
+    <section class="notice">
+      <div aria-hidden="true">⚠</div>
+      <div><strong>Deployment engine is not enabled yet</strong><p>This is intentional. Customer code must run in isolated workers with resource limits and secret protection. We will not run uploaded bot code inside the dashboard server.</p></div>
+    </section>
+    <div class="section"><h2>Build roadmap</h2><span class="kicker">Alpha · foundation</span></div>
+    <section class="steps">
+      <article class="card step"><div class="step-num">1</div><h3>Control panel</h3><p>Dashboard shell, health endpoint and platform status API.</p></article>
+      <article class="card step"><div class="step-num">2</div><h3>Accounts & projects</h3><p>Authentication, project records, GitHub connection and environment variables.</p></article>
+      <article class="card step"><div class="step-num">3</div><h3>Secure workers</h3><p>Isolated containers, deploy/restart/stop actions, logs and resource limits.</p></article>
+    </section>
+    <footer>BOT-CLOUD · Early development build · Never put bot tokens or passwords in public source code.</footer>
+  </main>
+  <script>
+    fetch("/api/status").then(r=>r.json()).then(s=>{
+      document.getElementById("health").textContent=s.controlPlane==="online"?"● Control plane online":"● Offline";
+      document.getElementById("control").textContent=s.controlPlane==="online"?"Online":"Offline";
+      document.getElementById("workers").textContent=s.workerPool==="not_configured"?"Not configured":"Ready";
+      document.getElementById("deployments").textContent=s.deploymentsEnabled?"Enabled":"Not enabled";
+    }).catch(()=>{
+      document.getElementById("health").textContent="● Status unavailable";
+      document.getElementById("control").textContent="Unavailable";
+    });
+  </script>
+</body>
+</html>

@@ -35,7 +35,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
+  if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/deployments" || url.pathname.startsWith("/api/deployments/")) {
     try { return await handleProjects(req, res, url); }
     catch (error) {
       console.error("Project route failed:", error.message);

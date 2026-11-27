@@ -1,68 +1,85 @@
-const crypto = require("node:crypto");
-const { getPool } = require("./db");
+"use strict";
+const { verifySession, csrfValid } = require("./auth");
+const store = require("./store");
 
-function cookies(header = "") {
-  const out = {};
-  for (const item of header.split(";")) {
-    const i = item.indexOf("=");
-    if (i > 0) {
-      try { out[item.slice(0,i).trim()] = decodeURIComponent(item.slice(i+1).trim()); } catch {}
-    }
+function send(res, status, body) {
+  res.writeHead(status, { "content-type":"application/json; charset=utf-8", "cache-control":"no-store", "x-content-type-options":"nosniff" });
+  res.end(JSON.stringify(body));
+}
+function sameOrigin(req) {
+  try {
+    const origin = new URL(req.headers.origin || "");
+    return origin.host === req.headers.host && (process.env.NODE_ENV !== "production" || origin.protocol === "https:");
+  } catch { return false; }
+}
+async function readBody(req) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 12000) throw new Error("BODY_TOO_LARGE");
   }
-  return out;
+  try { return JSON.parse(raw || "{}"); } catch { throw new Error("INVALID_JSON"); }
 }
-const digest = value => crypto.createHash("sha256").update(value).digest("hex");
-function send(res,status,data) {
-  res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"});
-  res.end(JSON.stringify(data));
+function validRepository(value) {
+  return typeof value === "string" && value.length <= 500 &&
+    /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?$/.test(value);
 }
-async function authenticate(req,pool) {
-  const c=cookies(req.headers.cookie);
-  const token=c[process.env.NODE_ENV==="production"?"__Host-botcloud_session":"botcloud_session"];
-  if (!token) return null;
-  const q=await pool.query("SELECT u.id,u.email,s.csrf_hash FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()",[digest(token)]);
-  if (!q.rows[0]) return null;
-  return {...q.rows[0],csrfCookie:c.botcloud_csrf};
-}
-function csrfValid(req,user) {
-  const header=req.headers["x-csrf-token"];
-  return !!(user.csrfCookie && header && header===user.csrfCookie && digest(header)===user.csrf_hash);
-}
-async function handleProjects(req,res,url) {
-  const pool=getPool();
-  if (!pool) return send(res,503,{error:"Database is not configured."});
-  const user=await authenticate(req,pool);
-  if (!user) return send(res,401,{error:"Sign in to manage projects."});
-  if (req.method==="GET" && url.pathname==="/api/projects") {
-    const q=await pool.query(
-      "SELECT p.id,p.name,p.runtime,p.repository_url,p.repository_branch,p.created_at,p.updated_at,(SELECT d.status FROM deployments d WHERE d.project_id=p.id ORDER BY d.created_at DESC LIMIT 1) AS latest_status FROM projects p WHERE p.user_id=$1 ORDER BY p.created_at DESC",
-      [user.id]);
-    return send(res,200,{projects:q.rows});
+
+async function handleProjects(req, res, url) {
+  const user = verifySession(req);
+  if (!user) return send(res, 401, { error: "Sign in required." });
+  if (req.method === "GET" && url.pathname === "/api/projects") {
+    return send(res, 200, { projects: await store.listProjects() });
   }
-  if (req.method==="POST" && url.pathname==="/api/projects") {
-    if (!csrfValid(req,user)) return send(res,403,{error:"CSRF validation failed."});
-    let raw="";
-    for await (const chunk of req) {
-      raw+=chunk;
-      if (raw.length>8192) return send(res,413,{error:"Request too large."});
-    }
+  if (!["POST","DELETE"].includes(req.method)) return send(res, 405, { error: "Method not allowed." });
+  if (!sameOrigin(req) || !csrfValid(req)) return send(res, 403, { error: "Origin or CSRF validation failed." });
+
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (req.method === "POST" && parts.length === 2) {
     let body;
-    try { body=JSON.parse(raw||"{}"); } catch { return send(res,400,{error:"Invalid JSON."}); }
-    const name=typeof body.name==="string"?body.name.trim():"";
-    const runtime=body.runtime;
-    const branch=typeof body.repositoryBranch==="string"?body.repositoryBranch.trim():"main";
-    const repository=body.repositoryUrl==null||body.repositoryUrl===""?null:body.repositoryUrl;
-    if (name.length<1||name.length>80||!["python","node"].includes(runtime)||!/^[A-Za-z0-9._/-]{1,100}$/.test(branch)) {
-      return send(res,400,{error:"Provide a project name, python/node runtime, and valid branch name."});
+    try { body = await readBody(req); } catch (error) {
+      return send(res, error.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "Invalid request body." });
     }
-    if (repository!==null && (typeof repository!=="string"||repository.length>500||!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?$/.test(repository))) {
-      return send(res,400,{error:"Repository must be a public GitHub HTTPS repository URL."});
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const runtime = body.runtime;
+    const repositoryUrl = body.repositoryUrl ? String(body.repositoryUrl).trim() : "";
+    const branch = typeof body.branch === "string" ? body.branch.trim() : "main";
+    if (name.length < 1 || name.length > 80 || !["python","node"].includes(runtime) ||
+        !/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || (repositoryUrl && !validRepository(repositoryUrl))) {
+      return send(res, 400, { error: "Enter a project name, Python/Node runtime, valid branch, and optional public GitHub repository URL." });
     }
-    const q=await pool.query(
-      "INSERT INTO projects(user_id,name,runtime,repository_url,repository_branch) VALUES($1,$2,$3,$4,$5) RETURNING id,name,runtime,repository_url,repository_branch,created_at,updated_at",
-      [user.id,name,runtime,repository,branch]);
-    return send(res,201,{project:q.rows[0]});
+    const project = await store.createProject({ name, runtime, repositoryUrl, branch });
+    return send(res, 201, { project });
   }
-  return send(res,405,{error:"Method not allowed."});
+
+  if (parts.length === 3 && parts[0] === "api" && parts[1] === "projects" && req.method === "DELETE") {
+    const removed = await store.deleteProject(parts[2]);
+    return send(res, removed ? 200 : 404, removed ? { ok: true } : { error: "Project not found." });
+  }
+
+  if (parts.length === 4 && parts[0] === "api" && parts[1] === "projects" && parts[3] === "variables" && req.method === "POST") {
+    let body;
+    try { body = await readBody(req); } catch { return send(res, 400, { error: "Invalid request body." }); }
+    const name = typeof body.name === "string" ? body.name.trim().toUpperCase() : "";
+    const value = typeof body.value === "string" ? body.value : "";
+    if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(name) || !value || value.length > 4096) {
+      return send(res, 400, { error: "Use a valid variable name and a value up to 4096 characters." });
+    }
+    try {
+      const saved = await store.setProjectVariable(parts[2], name, value);
+      return send(res, saved ? 200 : 404, saved ? { ok: true, name } : { error: "Project not found." });
+    } catch (error) {
+      return send(res, 503, { error: "Secret storage is not configured. Set APP_ENCRYPTION_KEY to a 32-byte base64 or 64-character hex key." });
+    }
+  }
+
+  if (parts.length === 5 && parts[0] === "api" && parts[1] === "projects" && parts[3] === "variables" && req.method === "DELETE") {
+    const name = decodeURIComponent(parts[4]).toUpperCase();
+    if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(name)) return send(res, 400, { error: "Invalid variable name." });
+    const removed = await store.deleteProjectVariable(parts[2], name);
+    return send(res, removed ? 200 : 404, removed ? { ok: true } : { error: "Project or variable not found." });
+  }
+
+  return send(res, 404, { error: "Route not found." });
 }
-module.exports={handleProjects};
+module.exports = { handleProjects };

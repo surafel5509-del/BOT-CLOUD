@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { handleAuth, configured } = require("./auth");
 const { handleProjects } = require("./projects");
+const worker = require("./worker");
 
 const PORT = Number(process.env.PORT || 8080);
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -14,7 +15,9 @@ function sendJson(res, status, payload) {
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "referrer-policy": "same-origin",
-    "x-frame-options": "DENY"
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()"
   });
   res.end(JSON.stringify(payload));
 }
@@ -47,16 +50,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/status") {
     return sendJson(res, 200, {
       name: "BOT-CLOUD",
-      version: "0.3.0",
+      version: "0.4.0",
       controlPlane: "online",
       ownerLogin: configured() ? "configured" : "needs_configuration",
       publicSignup: false,
       projectStore: "local_file",
-      workerPool: "not_configured",
-      deploymentsEnabled: false,
-      logsEnabled: false,
+      workerPool: worker.isWorkerConfigured() ? "configured" : "not_configured",
+      deploymentsEnabled: worker.isWorkerConfigured(),
+      logsEnabled: worker.isWorkerConfigured(),
       environmentSecretEncryption: process.env.APP_ENCRYPTION_KEY ? "configured_check_required" : "not_configured",
-      warning: "Project data uses the service filesystem. It may be lost on redeploy until a persistent volume or external database is configured. Customer code execution is disabled until isolated workers are connected."
+      warning: "Project data uses the service filesystem and may be lost on redeploy until persistent storage is configured. Customer code execution is disabled until a separate isolated worker is connected."
     });
   }
 

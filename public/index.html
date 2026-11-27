@@ -1,66 +1,78 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1020">
-  <title>BOT-CLOUD · Bot hosting</title>
-  <style>
-    :root{color-scheme:dark;--bg:#0b1020;--panel:#121a2d;--line:#24314b;--muted:#91a0ba;--text:#edf3ff;--accent:#72e0bd;--blue:#8ba8ff}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0%,#1b2b49 0,transparent 35%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-    .wrap{max-width:1100px;margin:auto;padding:28px 20px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:38px}
-    .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:20px;letter-spacing:.04em}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#72e0bd,#8ba8ff);display:grid;place-items:center;color:#08111e;font-weight:900}
-    .pill{border:1px solid #285744;background:#102b27;color:#8df0c8;border-radius:99px;padding:6px 11px;font-size:12px;font-weight:700}
-    h1{font-size:clamp(30px,5vw,48px);line-height:1.08;margin:0 0 12px;letter-spacing:-.04em}.lead{color:var(--muted);max-width:650px;margin:0}
-    .hero{margin-bottom:30px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:26px 0}
-    .card{background:linear-gradient(180deg,#151f34,#11192a);border:1px solid var(--line);border-radius:16px;padding:19px;min-width:0}
-    .kicker{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.1em;font-weight:700}.value{font-size:22px;font-weight:750;margin-top:8px}.sub{font-size:13px;color:var(--muted);margin-top:4px}
-    .section{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:32px 0 12px}.section h2{font-size:18px;margin:0}
-    .notice{display:flex;gap:13px;align-items:flex-start;border:1px solid #5b4a2a;background:#292316;border-radius:14px;padding:16px;color:#f4d99b}
-    .notice strong{display:block;color:#ffe6ad;margin-bottom:3px}.notice p{margin:0;font-size:13px;color:#d8c69c}
-    .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.step-num{width:28px;height:28px;border-radius:9px;background:#202e49;color:var(--blue);display:grid;place-items:center;font-weight:800;margin-bottom:12px}
-    .step h3{font-size:15px;margin:0 0 6px}.step p{font-size:13px;color:var(--muted);margin:0}
-    footer{margin-top:34px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:12px}
-    @media(max-width:720px){.grid,.steps{grid-template-columns:1fr}.top{align-items:flex-start}.wrap{padding:20px 15px 42px}}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a1020">
+<title>BOT-CLOUD · Owner Console</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1020;--panel:#111a2d;--panel2:#16223a;--line:#273652;--text:#edf3ff;--muted:#91a2bf;--mint:#6ee7c0;--blue:#9bb4ff;--red:#ff8f9b;--amber:#f4ce82}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 90% -10%,#1d3155 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}button,input,select{font:inherit}button{cursor:pointer}.hidden{display:none!important}.shell{max-width:1180px;margin:auto;padding:26px 20px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:36px}.brand{display:flex;align-items:center;gap:12px;font-weight:850;letter-spacing:.08em}.logo{width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,var(--mint),var(--blue));display:grid;place-items:center;color:#07111f;font-size:21px;font-weight:950}.status{font-size:12px;color:var(--mint);border:1px solid #285744;background:#102b27;padding:6px 11px;border-radius:99px}.hero{margin-bottom:26px}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:var(--mint);font-weight:800}.hero h1{font-size:clamp(30px,5vw,45px);letter-spacing:-.045em;line-height:1.08;margin:8px 0 10px}.muted{color:var(--muted)}.hero p{max-width:720px;margin:0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin:24px 0}.card{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:17px;padding:19px;min-width:0}.stat-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.11em;font-weight:750}.stat-value{font-size:23px;font-weight:850;margin-top:6px}.warning{border:1px solid #66512d;background:#2a2419;color:#f4d99d;border-radius:14px;padding:14px 16px;margin:18px 0;font-size:13px}.warning strong{display:block;color:#ffe6ae;margin-bottom:3px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 12px}.section-head h2{font-size:18px;margin:0}.btn{border:1px solid transparent;border-radius:10px;padding:10px 14px;font-weight:750;background:var(--mint);color:#06131c}.btn:hover{filter:brightness(1.07)}.btn.secondary{background:#1c2a43;color:var(--text);border-color:#344663}.btn.danger{background:#351d2a;color:#ffb3bc;border-color:#62313e}.btn:disabled{opacity:.5;cursor:not-allowed}.form-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.field label{font-size:12px;color:var(--muted);font-weight:700}.field input,.field select{width:100%;background:#0b1426;border:1px solid #30415f;color:var(--text);border-radius:10px;padding:11px 12px;outline:none}.field input:focus,.field select:focus{border-color:var(--blue)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.project-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.project-title h3{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}.tag{font-size:11px;border:1px solid #334967;border-radius:99px;padding:4px 8px;color:#c3d1ee;white-space:nowrap}.project-meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.project-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.variables{border-top:1px solid var(--line);margin-top:15px;padding-top:13px}.variables h4{font-size:12px;color:var(--muted);margin:0 0 9px;text-transform:uppercase;letter-spacing:.1em}.var-list{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}.var-chip{font-size:11px;border:1px solid #334663;border-radius:7px;padding:4px 7px;color:#cbd7ee}.var-form{display:grid;grid-template-columns:1fr 1.4fr auto;gap:7px}.var-form input{min-width:0;background:#0b1426;border:1px solid #30415f;color:var(--text);border-radius:8px;padding:9px;font-size:12px}.login-wrap{min-height:72vh;display:grid;place-items:center}.login{width:min(100%,420px);padding:27px}.login h1{font-size:27px;margin:0 0 5px}.login p{margin:0 0 22px;color:var(--muted);font-size:13px}.notice-small{font-size:12px;color:var(--muted);margin-top:14px}.error{color:var(--red);font-size:13px;margin:10px 0}.empty{border:1px dashed #344663;border-radius:14px;padding:24px;text-align:center;color:var(--muted);grid-column:1/-1}.footer{margin-top:36px;padding-top:17px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1b2a43;border:1px solid #3b5276;padding:10px 15px;border-radius:10px;box-shadow:0 10px 35px #0008;z-index:5;font-size:13px;max-width:90vw}
+@media(max-width:760px){.shell{padding:18px 14px 42px}.stats,.projects,.form-grid{grid-template-columns:1fr}.top{margin-bottom:25px}.var-form{grid-template-columns:1fr 1fr}.var-form button{grid-column:1/-1}.section-head{align-items:flex-start}.stats{gap:9px}}
+</style>
 </head>
 <body>
-  <main class="wrap">
-    <header class="top">
-      <div class="brand"><div class="logo">B</div><span>BOT-CLOUD</span></div>
-      <span class="pill" id="health">Checking status…</span>
-    </header>
-    <section class="hero">
-      <h1>Deploy bots.<br>Keep them running.</h1>
-      <p class="lead">A simple home for deploying and managing Telegram bots and other small apps. The first control-panel foundation is online.</p>
-    </section>
-    <section class="grid" aria-label="Platform status">
-      <article class="card"><div class="kicker">Control panel</div><div class="value" id="control">Checking…</div><div class="sub">Dashboard and API</div></article>
-      <article class="card"><div class="kicker">Worker pool</div><div class="value" id="workers">Checking…</div><div class="sub">Isolated app runtime</div></article>
-      <article class="card"><div class="kicker">Deployments</div><div class="value" id="deployments">Checking…</div><div class="sub">Customer code execution</div></article>
-    </section>
-    <section class="notice">
-      <div aria-hidden="true">⚠</div>
-      <div><strong>Deployment engine is not enabled yet</strong><p>This is intentional. Customer code must run in isolated workers with resource limits and secret protection. We will not run uploaded bot code inside the dashboard server.</p></div>
-    </section>
-    <div class="section"><h2>Build roadmap</h2><span class="kicker">Alpha · foundation</span></div>
-    <section class="steps">
-      <article class="card step"><div class="step-num">1</div><h3>Control panel</h3><p>Dashboard shell, health endpoint and platform status API.</p></article>
-      <article class="card step"><div class="step-num">2</div><h3>Accounts & projects</h3><p>Authentication, project records, GitHub connection and environment variables.</p></article>
-      <article class="card step"><div class="step-num">3</div><h3>Secure workers</h3><p>Isolated containers, deploy/restart/stop actions, logs and resource limits.</p></article>
-    </section>
-    <footer>BOT-CLOUD · Early development build · Never put bot tokens or passwords in public source code.</footer>
-  </main>
-  <script>
-    fetch("/api/status").then(r=>r.json()).then(s=>{
-      document.getElementById("health").textContent=s.controlPlane==="online"?"● Control plane online":"● Offline";
-      document.getElementById("control").textContent=s.controlPlane==="online"?"Online":"Offline";
-      document.getElementById("workers").textContent=s.workerPool==="not_configured"?"Not configured":"Ready";
-      document.getElementById("deployments").textContent=s.deploymentsEnabled?"Enabled":"Not enabled";
-    }).catch(()=>{
-      document.getElementById("health").textContent="● Status unavailable";
-      document.getElementById("control").textContent="Unavailable";
-    });
-  </script>
+<main class="shell">
+<header class="top"><div class="brand"><div class="logo">B</div><span>BOT-CLOUD</span></div><div class="row"><span class="status" id="serviceStatus">Checking service…</span><button class="btn secondary hidden" id="logoutBtn">Log out</button></div></header>
+
+<section id="loginView" class="login-wrap">
+  <div class="card login">
+    <div class="eyebrow">Private owner console</div>
+    <h1>Welcome back.</h1>
+    <p>Sign in to manage your BOT-CLOUD projects. Public registration is disabled.</p>
+    <form id="loginForm">
+      <div class="field"><label for="email">Owner email</label><input id="email" type="email" autocomplete="username" required maxlength="254"></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="256"></div>
+      <button class="btn" type="submit" id="loginBtn" style="width:100%">Sign in</button>
+      <div id="loginError" class="error" role="alert"></div>
+    </form>
+    <div id="setupHint" class="notice-small">Owner login must be configured in Railway service variables.</div>
+  </div>
+</section>
+
+<section id="dashboardView" class="hidden">
+  <section class="hero"><div class="eyebrow">Owner dashboard</div><h1>Deploy bots.<br>Manage everything.</h1><p>Manage your project records and encrypted environment variables from one private control panel.</p></section>
+  <section class="stats">
+    <article class="card"><div class="stat-label">Control panel</div><div class="stat-value" id="controlStat">Online</div></article>
+    <article class="card"><div class="stat-label">Projects</div><div class="stat-value" id="projectCount">0</div></article>
+    <article class="card"><div class="stat-label">Bot workers</div><div class="stat-value">Not connected</div></article>
+  </section>
+  <div class="warning"><strong>Deployment engine is not connected</strong>Projects and encrypted variable management work here, but running uploaded Python/Node code, live logs, restart and stop are disabled until a separate isolated worker service and deployment credentials are configured. Project data is currently stored on the service filesystem and may be lost on redeploy until persistent storage is attached.</div>
+  <div class="section-head"><h2>Create a project</h2><span class="tag">Owner only</span></div>
+  <form id="projectForm" class="card">
+    <div class="form-grid">
+      <div>
+        <div class="field"><label for="projectName">Project name</label><input id="projectName" required maxlength="80" placeholder="My Telegram bot"></div>
+        <div class="field"><label for="repository">Public GitHub repository URL (optional)</label><input id="repository" type="url" placeholder="https://github.com/username/repository"></div>
+      </div>
+      <div>
+        <div class="field"><label for="runtime">Runtime</label><select id="runtime"><option value="python">Python</option><option value="node">Node.js</option></select></div>
+        <div class="field"><label for="branch">Git branch</label><input id="branch" value="main" maxlength="100" required></div>
+      </div>
+    </div>
+    <div class="row"><button class="btn" type="submit" id="createBtn">Create project</button><span class="muted" id="projectError" style="font-size:12px"></span></div>
+  </form>
+  <div class="section-head"><h2>Your projects</h2><button class="btn secondary" id="refreshBtn">Refresh</button></div>
+  <section class="projects" id="projectList"><div class="empty">Loading projects…</div></section>
+</section>
+<footer class="footer">BOT-CLOUD · Private alpha · Never commit bot tokens, passwords or secret environment values to GitHub.</footer>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script>
+const $ = id => document.getElementById(id);
+let csrfToken = "";
+function toast(message){$("toast").textContent=message;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),3200)}
+function readCookie(name){const item=document.cookie.split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="));if(!item)return "";try{return decodeURIComponent(item.slice(name.length+1))}catch{return ""}}
+async function api(url,options={}){const headers={"content-type":"application/json",...(options.headers||{})};if(options.method&&options.method!=="GET"){csrfToken=readCookie("botcloud_csrf");if(csrfToken)headers["x-csrf-token"]=csrfToken}const response=await fetch(url,{...options,headers,credentials:"same-origin"});let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(data.error||"Request failed");return data}
+function showLogin(message=""){ $("loginView").classList.remove("hidden");$("dashboardView").classList.add("hidden");$("logoutBtn").classList.add("hidden");$("loginError").textContent=message}
+function showDashboard(){ $("loginView").classList.add("hidden");$("dashboardView").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");loadProjects() }
+async function loadStatus(){try{const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());$("serviceStatus").textContent=s.controlPlane==="online"?"● Control plane online":"Service unavailable";$("setupHint").textContent=s.ownerLogin==="configured"?"Use the owner email and password configured in Railway.":"Set ADMIN_EMAIL, ADMIN_PASSWORD and SESSION_SECRET in Railway service variables to enable your private login."}catch{$("serviceStatus").textContent="Status unavailable"}}
+async function loadProjects(){const target=$("projectList");target.innerHTML='<div class="empty">Loading projects…</div>';try{const data=await api("/api/projects");$("projectCount").textContent=data.projects.length;if(!data.projects.length){target.innerHTML='<div class="empty">No projects yet. Create your first bot project above.</div>';return}target.innerHTML="";for(const p of data.projects){const card=document.createElement("article");card.className="card";const heading=document.createElement("div");heading.className="project-title";const title=document.createElement("div");const h=document.createElement("h3");h.textContent=p.name;const meta=document.createElement("div");meta.className="project-meta";meta.textContent=(p.runtime==="python"?"Python":"Node.js")+" · "+(p.branch||"main");title.append(h,meta);const tag=document.createElement("span");tag.className="tag";tag.textContent="Deployment unavailable";heading.append(title,tag);card.append(heading);if(p.repositoryUrl){const repo=document.createElement("div");repo.className="project-meta";repo.style.marginTop="8px";repo.textContent=p.repositoryUrl;card.append(repo)}const vars=document.createElement("div");vars.className="variables";const vh=document.createElement("h4");vh.textContent="Environment variables · encrypted";vars.append(vh);const chips=document.createElement("div");chips.className="var-list";for(const name of p.variableNames||[]){const chip=document.createElement("span");chip.className="var-chip";chip.textContent=name;chips.append(chip)}if(!(p.variableNames||[]).length){const none=document.createElement("span");none.className="project-meta";none.textContent="No variables saved";chips.append(none)}vars.append(chips);const form=document.createElement("form");form.className="var-form";const name=document.createElement("input");name.placeholder="BOT_TOKEN";name.maxLength=64;name.required;name.setAttribute("aria-label","Variable name");const value=document.createElement("input");value.type="password";value.placeholder="Secret value";value.maxLength=4096;value.required;value.setAttribute("aria-label","Secret value");const save=document.createElement("button");save.className="btn secondary";save.type="submit";save.textContent="Save secret";form.append(name,value,save);form.addEventListener("submit",async e=>{e.preventDefault();save.disabled=true;try{await api("/api/projects/"+encodeURIComponent(p.id)+"/variables",{method:"POST",body:JSON.stringify({name:name.value,value:value.value})});value.value="";name.value="";toast("Encrypted variable saved. Its value will not be shown again.");await loadProjects()}catch(err){toast(err.message)}finally{save.disabled=false}});vars.append(form);card.append(vars);const actions=document.createElement("div");actions.className="project-actions";const remove=document.createElement("button");remove.className="btn danger";remove.textContent="Delete project";remove.addEventListener("click",async()=>{if(!confirm("Delete this project and its saved encrypted variables?"))return;try{await api("/api/projects/"+encodeURIComponent(p.id),{method:"DELETE"});toast("Project deleted");loadProjects()}catch(err){toast(err.message)}});actions.append(remove);card.append(actions);target.append(card)}}catch(err){target.innerHTML='<div class="empty"></div>';target.firstChild.textContent=err.message}}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginBtn").disabled=true;$("loginError").textContent="";try{await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});$("password").value="";showDashboard()}catch(err){$("loginError").textContent=err.message}finally{$("loginBtn").disabled=false}});
+$("logoutBtn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch{}showLogin("You have signed out.")});
+$("projectForm").addEventListener("submit",async e=>{e.preventDefault();$("createBtn").disabled=true;$("projectError").textContent="";try{await api("/api/projects",{method:"POST",body:JSON.stringify({name:$("projectName").value,runtime:$("runtime").value,repositoryUrl:$("repository").value,branch:$("branch").value})});$("projectForm").reset();$("branch").value="main";toast("Project created");await loadProjects()}catch(err){$("projectError").textContent=err.message}finally{$("createBtn").disabled=false}});
+$("refreshBtn").addEventListener("click",loadProjects);
+(async()=>{await loadStatus();try{await api("/api/auth/me");showDashboard()}catch{showLogin()}})();
+</script>
 </body>
 </html>
